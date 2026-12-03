@@ -54,7 +54,8 @@ import app.meshlink.ui.theme.MeshTheme
 import app.meshlink.ui.theme.label
 
 /**
- * The community alerts feed with category filters and the New alert button.
+ * The community alerts feed with category filters and the New alert button. Tapping an alert
+ * opens its route.
  *
  * @param showBrand shows the logo row (phones); the desktop sidebar already has it.
  */
@@ -66,6 +67,7 @@ fun AlertsScreen(
     showBrand: Boolean,
     onOpenNetwork: () -> Unit,
     onNewAlert: () -> Unit,
+    onOpenAlert: (MeshMessage) -> Unit,
 ) {
     var filterName by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = filterName?.let { name -> AlertCategory.entries.firstOrNull { it.name == name } }
@@ -113,7 +115,7 @@ fun AlertsScreen(
                 item { EmptyAlerts(filtered = filter != null) }
             }
             items(alerts, key = { it.id }) { message ->
-                AlertCard(message, myNodeId, now, Modifier.padding(horizontal = 16.dp))
+                AlertCard(message, myNodeId, now, onClick = { onOpenAlert(message) }, Modifier.padding(horizontal = 16.dp))
             }
         }
 
@@ -195,10 +197,20 @@ private fun FilterChip(text: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun AlertCard(message: MeshMessage, myNodeId: String, now: Long, modifier: Modifier = Modifier) {
+private fun AlertCard(
+    message: MeshMessage,
+    myNodeId: String,
+    now: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val mine = message.senderId == myNodeId
     Column(
-        modifier = modifier.fillMaxWidth().meshCard().padding(16.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .meshCard()
+            .clickable(role = Role.Button, onClickLabel = "Show how it reached you", onClick = onClick)
+            .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(

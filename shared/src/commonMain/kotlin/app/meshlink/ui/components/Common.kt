@@ -62,7 +62,7 @@ fun Modifier.meshCard(radius: Dp = 16.dp, background: Color = MeshColors.Surface
 enum class ButtonKind { Filled, Outlined, Danger, Quiet, Night }
 
 /**
- * A button in the MeshLink style. [height] follows the design: 56 for main actions, 40â€“46 for
+ * A button in the MeshLink style. [height] follows the design: 56 for main actions, 40–46 for
  * inline ones.
  */
 @Composable
@@ -124,7 +124,7 @@ fun IconTapTarget(
     }
 }
 
-/** Rounded status pill with a coloured dot, e.g. "3 nearby Â· relaying". */
+/** Rounded status pill with a coloured dot, e.g. "3 nearby · relaying". */
 @Composable
 fun StatusPill(
     text: String,

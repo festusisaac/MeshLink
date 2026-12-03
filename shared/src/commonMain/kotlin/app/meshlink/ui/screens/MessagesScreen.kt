@@ -95,7 +95,7 @@ private fun ContactList(contacts: List<Contact>, myNodeId: String, now: Long, on
             Column(Modifier.padding(horizontal = 4.dp).padding(bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Messages", style = MeshTheme.type.display28)
                 Text(
-                    "Private notes that hop phone to phone until they reach one person.",
+                    "Notes that hop phone to phone until they reach one person. Phones on the way can read them.",
                     style = MeshTheme.type.body14.copy(color = MeshColors.Muted),
                 )
             }

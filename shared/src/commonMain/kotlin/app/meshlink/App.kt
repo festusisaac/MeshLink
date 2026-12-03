@@ -59,6 +59,7 @@ import app.meshlink.transport.HubConnectionState
 import app.meshlink.transport.HubServerState
 import app.meshlink.ui.components.MeshIcons
 import app.meshlink.ui.components.MeshWordmark
+import app.meshlink.ui.screens.AlertDetailScreen
 import app.meshlink.ui.screens.AlertsScreen
 import app.meshlink.ui.screens.ComposeAlertScreen
 import app.meshlink.ui.screens.Contact
@@ -83,6 +84,7 @@ private enum class Tab(val label: String) { Alerts("Alerts"), Messages("Messages
 /** Full-screen pages opened on top of a tab. */
 private sealed interface Overlay {
     data object NewAlert : Overlay
+    data class Alert(val messageId: String) : Overlay
     data class Conversation(val nodeId: String, val name: String) : Overlay
 }
 
@@ -264,6 +266,22 @@ private fun ScreenContent(
             )
             return
         }
+        is Overlay.Alert -> {
+            val message = messages.firstOrNull { it.id == overlay.messageId }
+            if (message != null) {
+                val deliveries = engine?.deliveries?.collectAsState()?.value.orEmpty()
+                AlertDetailScreen(
+                    message = message,
+                    myNodeId = identity.nodeId,
+                    handedTo = deliveries[message.id] ?: 0,
+                    hopLimit = config.defaultTtl,
+                    onBack = { onOverlay(null) },
+                )
+                return
+            }
+            // The alert expired from the store while open: fall back to the tab.
+            LaunchedEffect(overlay) { onOverlay(null) }
+        }
         is Overlay.Conversation -> {
             val contacts = contactsOf(messages, identity.nodeId, knownNodes, peers)
             val contact = contacts.firstOrNull { it.nodeId == overlay.nodeId }
@@ -294,6 +312,7 @@ private fun ScreenContent(
             showBrand = showBrand,
             onOpenNetwork = { onTab(Tab.Network) },
             onNewAlert = { onOverlay(Overlay.NewAlert) },
+            onOpenAlert = { onOverlay(Overlay.Alert(it.id)) },
         )
         Tab.Messages -> MessagesScreen(
             contacts = contactsOf(messages, identity.nodeId, knownNodes, peers),

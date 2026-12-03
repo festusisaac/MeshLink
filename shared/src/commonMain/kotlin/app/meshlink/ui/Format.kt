@@ -76,3 +76,27 @@ fun MeshMessage.routeText(): String {
 
 /** "phone" or "phones". */
 fun phones(count: Int): String = if (count == 1) "1 phone" else "$count phones"
+
+/** What a phone did on an alert's route. */
+enum class RouteRole { Sender, Relay, You }
+
+/** One phone on an alert's route, for the "How it reached you" view. */
+data class RouteStop(val name: String, val role: RouteRole)
+
+/**
+ * The phones a received message passed through: the sender, every relay in order, then this
+ * phone. A message this phone sent has only itself on the route.
+ */
+fun MeshMessage.routeStops(mine: Boolean): List<RouteStop> = buildList {
+    add(RouteStop(if (mine) "You" else senderName, RouteRole.Sender))
+    if (!mine) {
+        path.drop(1).forEach { add(RouteStop(it, RouteRole.Relay)) }
+        add(RouteStop("You", RouteRole.You))
+    }
+}
+
+/**
+ * Further hops the message may still travel from this phone. A received copy is forwarded with
+ * `ttl - 1`; a message this phone sent goes out with its full `ttl`.
+ */
+fun MeshMessage.hopsLeft(mine: Boolean): Int = (if (mine) ttl else ttl - 1).coerceAtLeast(0)
