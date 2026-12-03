@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlinSerialization)
 }
 
 kotlin {
@@ -36,6 +37,13 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+            implementation(libs.kotlinx.coroutinesAndroid)
+            implementation(libs.playServices.nearby)
+            implementation(libs.kotlinx.coroutinesPlayServices)
+            implementation(libs.androidx.core.ktx)
+            implementation(libs.ktor.clientCore)
+            implementation(libs.ktor.clientOkhttp)
+            implementation(libs.ktor.clientWebsockets)
         }
         commonMain.dependencies {
             implementation(libs.compose.runtime)
@@ -46,9 +54,17 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+            implementation(libs.kotlinx.coroutinesCore)
+            implementation(libs.kotlinx.serializationJson)
+        }
+        jvmMain.dependencies {
+            implementation(libs.ktor.serverCore)
+            implementation(libs.ktor.serverCio)
+            implementation(libs.ktor.serverWebsockets)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
+            implementation(libs.kotlinx.coroutinesTest)
         }
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)

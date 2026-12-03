@@ -27,5 +27,12 @@ The spec's `composeApp/` paths map to `shared/`. Package root: `app.meshlink`.
 - Every engine rule in SPEC §7.3 has a `commonTest`.
 - Dependencies only through `gradle/libs.versions.toml`.
 
+## Deliberate deviations from the spec
+- Storage is a `KeyValueStorage` interface with a `FileStorage` per platform (not `expect object`), to avoid expect/actual-class Beta warnings and allow injection.
+- Engine log is `log: StateFlow<List<LogEntry>>` (capped); known nodes is `knownNodes: StateFlow<Map<String, String>>`.
+- `MeshEngine.stop()` is `suspend`. Persistence hooks: `restore(saved)` before `start()`, `snapshot()` to save.
+- Stored messages keep their received `ttl`/`path`; the outbound copy (ttl − 1, path + me) is made when relaying or answering a `Request`. Inventory only lists messages that may still travel.
+- Simulator hop count = `path.size` of the received copy (path excludes the receiver).
+
 ## Environment notes
 - AGP pinned to 9.1.1 (installed Android Studio supports up to 9.1.1; wizard generated 9.3.1).
