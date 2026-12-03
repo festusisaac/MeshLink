@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MeshLink app icon: off-white mesh on brand blue, lime signal node (heavy cut). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="128dp"
+    android:height="128dp"
+    android:viewportWidth="176"
+    android:viewportHeight="176">
+    <path
+        android:fillColor="#2859C5"
+        android:pathData="M40,0h96a40,40 0,0 1,40 40v96a40,40 0,0 1,-40 40h-96a40,40 0,0 1,-40 -40v-96a40,40 0,0 1,40 -40z" />
+    <group
+        android:translateX="29"
+        android:translateY="29"
+        android:scaleX="1.18"
+        android:scaleY="1.18">
+        <path
+            android:strokeColor="#F3F5EF"
+            android:strokeWidth="4.2"
+            android:strokeLineCap="round"
+            android:pathData="M22,30L47,14M47,14L76,25M76,25L86,54M86,54L66,80M66,80L38,86M38,86L15,62M15,62L22,30M54,46L47,14M54,46L76,25M54,46L86,54M54,46L34,58M34,58L22,30M34,58L15,62M34,58L38,86M34,58L66,80" />
+        <path android:fillColor="#F3F5EF" android:pathData="M15.8,30a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M40.8,14a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#D5F36A" android:pathData="M69.2,25a6.8,6.8 0,1 0,13.6 0a6.8,6.8 0,1 0,-13.6 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M79.8,54a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M59.8,80a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M31.8,86a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M8.8,62a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M45,46a9,9 0,1 0,18 0a9,9 0,1 0,-18 0z" />
+        <path android:fillColor="#2859C5" android:pathData="M50.58,46a3.42,3.42 0,1 0,6.84 0a3.42,3.42 0,1 0,-6.84 0z" />
+        <path android:fillColor="#F3F5EF" android:pathData="M27.8,58a6.2,6.2 0,1 0,12.4 0a6.2,6.2 0,1 0,-12.4 0z" />
+    </group>
+</vector>

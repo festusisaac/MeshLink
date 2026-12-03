@@ -18,6 +18,13 @@ class MeshLinkApplication : Application() {
     /** Scope for the mesh; lives as long as the process. */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /**
+     * `false` once the user switches relaying off, so opening the app again doesn't quietly turn
+     * it back on. Resets when the process restarts.
+     */
+    @Volatile
+    var relayingWanted: Boolean = true
+
     val runtime: MeshRuntime by lazy {
         MeshRuntime(
             storage = FileStorage(filesDir),

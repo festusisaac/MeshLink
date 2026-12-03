@@ -6,14 +6,15 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 
 /** Runtime permissions and radio checks Nearby Connections needs, by Android version. */
 object MeshPermissions {
 
-    /** Permissions to request at runtime on this device's API level. */
-    fun required(): List<String> = buildList {
+    /** Permissions Nearby needs on this device's API level. */
+    fun nearby(): List<String> = buildList {
         // Nearby checks both location permissions, even on Android 12+.
         add(Manifest.permission.ACCESS_COARSE_LOCATION)
         add(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -24,17 +25,21 @@ object MeshPermissions {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             add(Manifest.permission.NEARBY_WIFI_DEVICES)
-            add(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    /** Required permissions not yet granted. */
-    fun missing(context: Context): List<String> = required().filter { permission ->
-        ContextCompat.checkSelfPermission(context, permission) != PackageManager.PERMISSION_GRANTED
-    }
+    /** Nearby permissions not yet granted. */
+    fun missingNearby(context: Context): List<String> = nearby().filterNot { isGranted(context, it) }
 
-    /** `true` when every required permission is granted. */
-    fun allGranted(context: Context): Boolean = missing(context).isEmpty()
+    /** `true` when Nearby can run. */
+    fun nearbyGranted(context: Context): Boolean = missingNearby(context).isEmpty()
+
+    /** `true` if the app may post notifications (permission on Android 13+, and not blocked). */
+    fun notificationsAllowed(context: Context): Boolean {
+        val permitted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            isGranted(context, Manifest.permission.POST_NOTIFICATIONS)
+        return permitted && NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
 
     /** `true` if Bluetooth is switched on. */
     fun isBluetoothEnabled(context: Context): Boolean {
@@ -51,4 +56,7 @@ object MeshPermissions {
         val manager = ContextCompat.getSystemService(context, LocationManager::class.java) ?: return false
         return LocationManagerCompat.isLocationEnabled(manager)
     }
+
+    private fun isGranted(context: Context, permission: String): Boolean =
+        ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
 }

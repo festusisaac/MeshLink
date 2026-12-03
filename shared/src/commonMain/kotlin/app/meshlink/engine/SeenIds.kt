@@ -8,6 +8,9 @@ internal class SeenIds(private val capacity: Int) {
 
     private val ids = LinkedHashSet<String>()
 
+    /** Number of IDs currently remembered. */
+    val size: Int get() = ids.size
+
     operator fun contains(id: String): Boolean = id in ids
 
     /** Records [id]; returns `false` if it was already present. */

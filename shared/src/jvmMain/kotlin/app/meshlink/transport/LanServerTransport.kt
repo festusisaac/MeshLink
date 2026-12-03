@@ -50,17 +50,19 @@ class LanServerTransport(
     override suspend fun start() {
         if (server != null) return
         try {
-            server = withContext(Dispatchers.IO) {
-                embeddedServer(CIO, port = port) {
-                    install(WebSockets) {
-                        pingPeriod = PING_PERIOD
-                        timeout = PING_TIMEOUT
-                    }
-                    routing {
-                        webSocket(HubAddress.PATH) { serveSession(this) }
-                    }
-                }.start(wait = false)
+            // Built outside any CoroutineScope lambda: inside one, `embeddedServer` resolves to the
+            // CoroutineScope extension, the server becomes a child job and `withContext` never returns.
+            val created = embeddedServer(CIO, port = port) {
+                install(WebSockets) {
+                    pingPeriod = PING_PERIOD
+                    timeout = PING_TIMEOUT
+                }
+                routing {
+                    webSocket(HubAddress.PATH) { serveSession(this) }
+                }
             }
+            withContext(Dispatchers.IO) { created.startSuspend(wait = false) }
+            server = created
             mutableServerState.update {
                 it.copy(
                     isRunning = true,

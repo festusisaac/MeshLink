@@ -38,7 +38,9 @@ The spec's `composeApp/` paths map to `shared/`. Package root: `app.meshlink`.
 - Hub contracts (`HubClient`, `HubServer`, `HubAddress`) live in commonMain so the shared UI can drive LAN links.
 - `BLUETOOTH_SCAN` has no `neverForLocation` flag (it can hide Nearby's BLE adverts).
 - Nearby discovery needs the system Location switch ON on every Android version (else 8034 `MISSING_PERMISSION_ACCESS_COARSE_LOCATION` despite the grant) and Bluetooth on; `MainActivity` prompts for both. `MeshService` is `connectedDevice|location` so it keeps while-in-use location in the background. `NearbyTransport.start()` retries every 10 s after a failure.
-- `App.kt` is currently a temporary backend console, to be replaced by the real screens.
+- UI follows the design canvas (claude.ai artifact "MeshLink UI/UX Screens"). `App.kt` is the shell (onboarding → permissions → tabs; bottom bar under 840 dp, sidebar above); screens in `ui/screens`, tokens in `ui/theme` (`MeshColors`, `MeshTheme.type`), shared pieces in `ui/components` (icons are the design's SVG paths). Fonts (Inter, Space Grotesk, JetBrains Mono, OFL) live in `composeResources/font`; `Res` is `app.meshlink.resources`.
+- Platform hooks for the UI go through `platform/DeviceSetup` (Android: `AndroidDeviceSetup` in androidApp; desktop: `RuntimeDeviceSetup`).
+- Ktor gotcha: never call `embeddedServer` inside a `CoroutineScope` lambda (e.g. `withContext {}`); it resolves to the scope extension and the call never returns.
 
 ## Environment notes
 - AGP pinned to 9.1.1 (installed Android Studio supports up to 9.1.1; wizard generated 9.3.1).

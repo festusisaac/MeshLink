@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Status bar icon: three linked nodes. -->
+<!-- Status bar icon: the MeshLink symbol in white (heavy cut). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="#FFFFFFFF"
-        android:pathData="M12,2.5a3,3 0,1 1,0 6a3,3 0,1 1,0 -6zM5,15a3,3 0,1 1,0 6a3,3 0,1 1,0 -6zM19,15a3,3 0,1 1,0 6a3,3 0,1 1,0 -6z" />
+    android:viewportWidth="100"
+    android:viewportHeight="100">
     <path
         android:strokeColor="#FFFFFFFF"
-        android:strokeWidth="1.6"
-        android:pathData="M10.6,8.2L6.4,15.3M13.4,8.2L17.6,15.3M8,18L16,18" />
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:pathData="M22,30L47,14M47,14L76,25M76,25L86,54M86,54L66,80M66,80L38,86M38,86L15,62M15,62L22,30M54,46L47,14M54,46L76,25M54,46L86,54M54,46L34,58M34,58L22,30M34,58L15,62M34,58L38,86M34,58L66,80" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,30a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM39,14a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM68,25a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM78,54a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM58,80a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM30,86a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM7,62a8,8 0,1 0,16 0a8,8 0,1 0,-16 0zM43,46a11,11 0,1 0,22 0a11,11 0,1 0,-22 0zM26,58a8,8 0,1 0,16 0a8,8 0,1 0,-16 0z" />
 </vector>

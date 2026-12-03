@@ -67,6 +67,8 @@ class MeshEngine(
     private val seen = SeenIds(config.seenIdsCapacity)
     private val connections = LinkedHashMap<String, Connection>()
     private val nodeNames = LinkedHashMap<String, String>()
+    private val relayedIds = SeenIds(config.seenIdsCapacity)
+    private val deliveryCounts = LinkedHashMap<String, Int>()
     private var runningJob: Job? = null
 
     private val mutableMessages = MutableStateFlow<List<MeshMessage>>(emptyList())
@@ -74,6 +76,8 @@ class MeshEngine(
     private val mutableKnownNodes = MutableStateFlow<Map<String, String>>(emptyMap())
     private val mutableLog = MutableStateFlow<List<LogEntry>>(emptyList())
     private val mutableStoreRevision = MutableStateFlow(0L)
+    private val mutableStats = MutableStateFlow(EngineStats())
+    private val mutableDeliveries = MutableStateFlow<Map<String, Int>>(emptyMap())
 
     /** This node's ID. */
     val nodeId: String get() = identity.nodeId
@@ -101,6 +105,15 @@ class MeshEngine(
      * [messages]. Used to decide when to persist.
      */
     val storeRevision: StateFlow<Long> = mutableStoreRevision.asStateFlow()
+
+    /** How many messages this node carries and has passed on. */
+    val stats: StateFlow<EngineStats> = mutableStats.asStateFlow()
+
+    /**
+     * For each message this node sent: how many peers it has been handed to so far, directly or
+     * when a peer asked for it later. `0` means it is still waiting for someone to come in range.
+     */
+    val deliveries: StateFlow<Map<String, Int>> = mutableDeliveries.asStateFlow()
 
     /** Starts every transport and the periodic cleanup. Calling it again while running is a no-op. */
     fun start() {
@@ -185,8 +198,10 @@ class MeshEngine(
             )
             seen.add(message.id)
             store.add(message)
+            val frames = framesToAllPeers(WireFrame.Messages(listOf(message)), exceptKey = null)
+            deliveryCounts[message.id] = frames.size
             publishMessages()
-            message to framesToAllPeers(WireFrame.Messages(listOf(message)), exceptKey = null)
+            message to frames
         }
         log("Sent ${describe(message)} to ${outgoing.size} peer(s)")
         deliver(outgoing)
@@ -239,7 +254,13 @@ class MeshEngine(
         val key = keyOf(transport, event.peerId)
         connections[key] = Connection(
             transport = transport,
-            peer = Peer(event.peerId, nodeId = null, name = event.name, transport = transport.name),
+            peer = Peer(
+                peerId = event.peerId,
+                nodeId = null,
+                name = event.name,
+                transport = transport.name,
+                connectedAt = clock(),
+            ),
         )
         publishPeers()
         log("Connected to ${event.name} via ${transport.name}")
@@ -311,6 +332,8 @@ class MeshEngine(
     ): List<Outgoing> {
         val messages = request.messageIds.mapNotNull { id -> store[id]?.let(::outboundCopy) }
         if (messages.isEmpty()) return emptyList()
+        messages.forEach(::recordHandOff)
+        publishStats()
         return listOf(Outgoing(transport, peerId, WireFrame.Messages(messages)))
     }
 
@@ -332,7 +355,19 @@ class MeshEngine(
         log("Received ${describe(message)} via ${message.path.joinToString(" → ")}")
 
         val forward = outboundCopy(message) ?: return emptyList()
-        return framesToAllPeers(WireFrame.Messages(listOf(forward)), exceptKey = fromKey)
+        val frames = framesToAllPeers(WireFrame.Messages(listOf(forward)), exceptKey = fromKey)
+        if (frames.isNotEmpty() && relayedIds.add(message.id)) publishStats()
+        return frames
+    }
+
+    /** Counts one hand-off of a stored message to a peer: a delivery if ours, a relay if not. */
+    private fun recordHandOff(message: MeshMessage) {
+        if (message.senderId == identity.nodeId) {
+            deliveryCounts[message.id] = (deliveryCounts[message.id] ?: 0) + 1
+            mutableDeliveries.value = deliveryCounts.toMap()
+        } else {
+            relayedIds.add(message.id)
+        }
     }
 
     /**
@@ -404,9 +439,18 @@ class MeshEngine(
 
     private fun publishMessages() {
         mutableStoreRevision.update { it + 1 }
-        mutableMessages.value = store.all()
+        val all = store.all()
+        mutableMessages.value = all
             .filter(::isVisibleHere)
             .sortedByDescending { it.createdAt }
+        val storedIds = all.mapTo(HashSet()) { it.id }
+        deliveryCounts.keys.retainAll(storedIds)
+        mutableDeliveries.value = deliveryCounts.toMap()
+        publishStats()
+    }
+
+    private fun publishStats() {
+        mutableStats.value = EngineStats(stored = store.all().size, relayed = relayedIds.size)
     }
 
     private fun publishPeers() {

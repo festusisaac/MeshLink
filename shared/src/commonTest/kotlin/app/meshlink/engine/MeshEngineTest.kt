@@ -336,6 +336,49 @@ class MeshEngineTest {
         assertEquals(200, engine.messages.value.size)
     }
 
+    @Test
+    fun statsCountStoredAndRelayedMessages() = runTest {
+        val transport = FakeTransport()
+        val engine = engineWithTwoPeers(transport)
+
+        engine.sendAlert(AlertCategory.GENERAL, "Mine")
+        transport.receive("a", WireFrame.Messages(listOf(alert("m1"), alert("m2", ttl = 1))))
+        runCurrent()
+
+        // m1 was forwarded to b; m2 arrived with ttl 1 so it is stored but never passed on.
+        assertEquals(EngineStats(stored = 3, relayed = 1), engine.stats.value)
+    }
+
+    @Test
+    fun deliveriesCountPeersOwnMessageWasHandedTo() = runTest {
+        val transport = FakeTransport()
+        val engine = engine(backgroundScope, transport)
+        val waiting = engine.sendAlert(AlertCategory.GENERAL, "Nobody around").getOrThrow()
+        assertEquals(0, engine.deliveries.value[waiting.id])
+
+        transport.connect("a")
+        runCurrent()
+        transport.receive("a", WireFrame.Request(listOf(waiting.id)))
+        runCurrent()
+        transport.connect("b")
+        runCurrent()
+        val sent = engine.sendAlert(AlertCategory.GENERAL, "Hello both").getOrThrow()
+
+        assertEquals(1, engine.deliveries.value[waiting.id])
+        assertEquals(2, engine.deliveries.value[sent.id])
+    }
+
+    @Test
+    fun peerRecordsWhenItConnected() = runTest {
+        val transport = FakeTransport()
+        val engine = engine(backgroundScope, transport)
+
+        transport.connect("a")
+        runCurrent()
+
+        assertEquals(START_TIME, engine.peers.value.single().connectedAt)
+    }
+
     private companion object {
         const val ME = "me"
         const val START_TIME = 1_700_000_000_000L

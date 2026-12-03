@@ -55,12 +55,15 @@ data class SimNodeState(
  *
  * @property averageHops mean number of radio hops the alert took to reach each node other than
  *   the origin, or `null` if no other node has it yet.
+ * @property maxHops the most hops any node's copy took, i.e. how far the wave has spread; `0`
+ *   while only the origin has it.
  */
 data class SimStats(
     val reached: Int,
     val total: Int,
     val elapsedMs: Long,
     val averageHops: Double?,
+    val maxHops: Int = 0,
 ) {
     val reachedFraction: Float get() = if (total == 0) 0f else reached.toFloat() / total
 }
@@ -323,6 +326,7 @@ class Simulator(
             total = currentNodes.size,
             elapsedMs = (completedAt ?: now) - currentAlert.sentAt,
             averageHops = if (hops.isEmpty()) null else hops.average(),
+            maxHops = hops.maxOrNull() ?: 0,
         )
     }
 

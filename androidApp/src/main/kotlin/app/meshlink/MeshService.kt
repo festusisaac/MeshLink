@@ -110,6 +110,7 @@ class MeshService : Service() {
 
     private fun stopRelaying() {
         val app = application
+        app.relayingWanted = false
         app.appScope.launch { app.runtime.stop() }
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -122,6 +123,11 @@ class MeshService : Service() {
         /** Starts relaying in the foreground. Grant the Nearby permissions first. */
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, MeshService::class.java))
+        }
+
+        /** Stops relaying and saves messages. Call from the foreground (e.g. the Network switch). */
+        fun stop(context: Context) {
+            context.startService(Intent(context, MeshService::class.java).setAction(ACTION_STOP))
         }
     }
 }
