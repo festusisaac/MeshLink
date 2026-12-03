@@ -55,11 +55,15 @@ class MeshRuntime(
     /** The running node, or `null` before [start]/[onboard] and after [stop]. */
     val node: StateFlow<MeshNode?> = mutableNode.asStateFlow()
 
+    /**
+     * Loads the saved identity into [identity] without starting anything, so the UI can decide
+     * whether to show onboarding. Returns it, or `null` if onboarding is needed.
+     */
+    suspend fun loadIdentity(): Identity? = mutex.withLock { loadIdentityLocked() }
+
     /** Loads the saved identity and starts the node if there is one. Returns `true` if it runs. */
     suspend fun start(): Boolean = mutex.withLock {
-        val saved = mutableIdentity.value ?: withContext(ioDispatcher) { identityRepository.load() }
-        mutableIdentity.value = saved
-        if (saved != null) startNodeLocked(saved)
+        loadIdentityLocked()?.let { startNodeLocked(it) }
         mutableNode.value != null
     }
 
@@ -78,6 +82,12 @@ class MeshRuntime(
 
     /** Stops the node and saves its messages. */
     suspend fun stop() = mutex.withLock { stopNodeLocked() }
+
+    private suspend fun loadIdentityLocked(): Identity? {
+        val loaded = mutableIdentity.value ?: withContext(ioDispatcher) { identityRepository.load() }
+        mutableIdentity.value = loaded
+        return loaded
+    }
 
     private suspend fun startNodeLocked(identity: Identity) {
         if (mutableNode.value != null) return
