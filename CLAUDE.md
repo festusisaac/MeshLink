@@ -34,5 +34,11 @@ The spec's `composeApp/` paths map to `shared/`. Package root: `app.meshlink`.
 - Stored messages keep their received `ttl`/`path`; the outbound copy (ttl − 1, path + me) is made when relaying or answering a `Request`. Inventory only lists messages that may still travel.
 - Simulator hop count = `path.size` of the received copy (path excludes the receiver).
 
+- Backend entry point is `runtime/MeshRuntime` (identity + `MeshNode` = engine + transports + autosave). UI talks to it, not to the engine's constructor.
+- Hub contracts (`HubClient`, `HubServer`, `HubAddress`) live in commonMain so the shared UI can drive LAN links.
+- `BLUETOOTH_SCAN` has no `neverForLocation` flag (it can hide Nearby's BLE adverts).
+- Nearby discovery needs the system Location switch ON on every Android version (else 8034 `MISSING_PERMISSION_ACCESS_COARSE_LOCATION` despite the grant) and Bluetooth on; `MainActivity` prompts for both. `MeshService` is `connectedDevice|location` so it keeps while-in-use location in the background. `NearbyTransport.start()` retries every 10 s after a failure.
+- `App.kt` is currently a temporary backend console, to be replaced by the real screens.
+
 ## Environment notes
 - AGP pinned to 9.1.1 (installed Android Studio supports up to 9.1.1; wizard generated 9.3.1).

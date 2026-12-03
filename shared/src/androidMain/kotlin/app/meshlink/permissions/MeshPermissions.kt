@@ -14,6 +14,8 @@ object MeshPermissions {
 
     /** Permissions to request at runtime on this device's API level. */
     fun required(): List<String> = buildList {
+        // Nearby checks both location permissions, even on Android 12+.
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
         add(Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             add(Manifest.permission.BLUETOOTH_SCAN)
@@ -41,11 +43,11 @@ object MeshPermissions {
     }
 
     /**
-     * `true` if Location is on, or not needed for discovery. Android 11 and older need Location
-     * switched on for Bluetooth scanning.
+     * `true` if the system Location switch is on. Nearby discovery needs it on every Android
+     * version: with Location off it fails with `MISSING_PERMISSION_ACCESS_COARSE_LOCATION` even
+     * though the permission is granted.
      */
     fun isLocationReady(context: Context): Boolean {
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.R) return true
         val manager = ContextCompat.getSystemService(context, LocationManager::class.java) ?: return false
         return LocationManagerCompat.isLocationEnabled(manager)
     }

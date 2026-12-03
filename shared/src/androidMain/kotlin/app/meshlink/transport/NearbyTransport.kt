@@ -2,12 +2,14 @@ package app.meshlink.transport
 
 import android.content.Context
 import app.meshlink.model.Identity
+import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionInfo
 import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
 import com.google.android.gms.nearby.connection.ConnectionResolution
 import com.google.android.gms.nearby.connection.ConnectionsClient
+import com.google.android.gms.nearby.connection.ConnectionsStatusCodes
 import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
 import com.google.android.gms.nearby.connection.DiscoveryOptions
 import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
@@ -15,9 +17,13 @@ import com.google.android.gms.nearby.connection.Payload
 import com.google.android.gms.nearby.connection.PayloadCallback
 import com.google.android.gms.nearby.connection.PayloadTransferUpdate
 import com.google.android.gms.nearby.connection.Strategy
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -51,6 +57,9 @@ class NearbyTransport(
     private val names = ConcurrentHashMap<String, String>()
     private val connected: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val pending: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    @Volatile
+    private var retryJob: Job? = null
 
     override val name: String = NAME
 
@@ -106,11 +115,55 @@ class NearbyTransport(
         }
     }
 
+    /**
+     * Starts advertising and discovery. If Nearby refuses (for example, location is only allowed
+     * while the app is open and it is in the background), this throws so the failure is logged,
+     * and keeps retrying in the background until it succeeds or [stop] is called.
+     */
     override suspend fun start() {
+        retryJob?.cancel()
+        try {
+            startRadios()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            retryJob = scope.launch { retryStart() }
+            throw e
+        }
+    }
+
+    private suspend fun retryStart() {
+        while (currentCoroutineContext().isActive) {
+            delay(START_RETRY_MS)
+            try {
+                startRadios()
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Still refused; try again later.
+            }
+        }
+    }
+
+    /** Starts both halves; one already running from an earlier attempt counts as success. */
+    private suspend fun startRadios() {
         val advertising = AdvertisingOptions.Builder().setStrategy(STRATEGY).build()
         val discovery = DiscoveryOptions.Builder().setStrategy(STRATEGY).build()
-        client.startAdvertising(endpointName, SERVICE_ID, connectionCallback, advertising).await()
-        client.startDiscovery(SERVICE_ID, discoveryCallback, discovery).await()
+        ignoring(ConnectionsStatusCodes.STATUS_ALREADY_ADVERTISING) {
+            client.startAdvertising(endpointName, SERVICE_ID, connectionCallback, advertising).await()
+        }
+        ignoring(ConnectionsStatusCodes.STATUS_ALREADY_DISCOVERING) {
+            client.startDiscovery(SERVICE_ID, discoveryCallback, discovery).await()
+        }
+    }
+
+    private suspend fun ignoring(statusCode: Int, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: ApiException) {
+            if (e.statusCode != statusCode) throw e
+        }
     }
 
     override suspend fun send(peerId: String, bytes: ByteArray) {
@@ -118,6 +171,8 @@ class NearbyTransport(
     }
 
     override suspend fun stop() {
+        retryJob?.cancel()
+        retryJob = null
         client.stopAdvertising()
         client.stopDiscovery()
         client.stopAllEndpoints()
@@ -168,6 +223,7 @@ class NearbyTransport(
 
         private val STRATEGY: Strategy = Strategy.P2P_CLUSTER
         private const val RETRY_DELAY_MS = 5_000L
+        private const val START_RETRY_MS = 10_000L
         private const val SHORT_ID_LENGTH = 6
     }
 }

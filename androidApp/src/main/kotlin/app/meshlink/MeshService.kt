@@ -60,27 +60,33 @@ class MeshService : Service() {
         super.onDestroy()
     }
 
+    /**
+     * Enters the foreground. The location type lets Nearby keep scanning while the app is in the
+     * background (location is usually granted "while in use" only). Android refuses that type when
+     * the service is started from the background, so fall back to connectedDevice alone; Nearby
+     * then retries until the app is opened again.
+     */
     private fun enterForeground(): Boolean {
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
-        } else {
-            0
-        }
-        return try {
-            ServiceCompat.startForeground(
-                this,
-                MeshNotifications.RELAY_NOTIFICATION_ID,
-                MeshNotifications.relaying(this, nearbyCount = 0),
-                type,
-            )
-            true
-        } catch (_: SecurityException) {
-            // Android 14+ refuses connectedDevice services until Bluetooth permissions are granted.
-            false
-        } catch (_: IllegalStateException) {
-            // Starting a foreground service from the background is not allowed here.
-            false
-        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return startForegroundAs(0)
+        val connectedDevice = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        return startForegroundAs(connectedDevice or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION) ||
+            startForegroundAs(connectedDevice)
+    }
+
+    private fun startForegroundAs(type: Int): Boolean = try {
+        ServiceCompat.startForeground(
+            this,
+            MeshNotifications.RELAY_NOTIFICATION_ID,
+            MeshNotifications.relaying(this, nearbyCount = 0),
+            type,
+        )
+        true
+    } catch (_: SecurityException) {
+        // Android 14+ refuses a type whose permissions are missing or not usable right now.
+        false
+    } catch (_: IllegalStateException) {
+        // Starting a foreground service from the background is not allowed here.
+        false
     }
 
     private suspend fun observe(node: MeshNode) = coroutineScope {

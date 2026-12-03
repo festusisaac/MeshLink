@@ -80,6 +80,16 @@ class MeshRuntime(
         }
     }
 
+    /**
+     * Restarts a running node with fresh transports, e.g. after Android permissions were granted
+     * so Nearby can start. Does nothing if no node runs.
+     */
+    suspend fun restart() = mutex.withLock {
+        val identity = mutableNode.value?.identity ?: return@withLock
+        stopNodeLocked()
+        startNodeLocked(identity)
+    }
+
     /** Stops the node and saves its messages. */
     suspend fun stop() = mutex.withLock { stopNodeLocked() }
 

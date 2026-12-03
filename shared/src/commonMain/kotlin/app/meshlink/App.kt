@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.meshlink.model.AlertCategory
@@ -130,17 +129,21 @@ private fun NodeConsole(identity: Identity, node: MeshNode, capabilities: Platfo
 private fun HubControls(hubClient: HubClient) {
     val state by hubClient.connectionState.collectAsState()
     var address by remember { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(
-            value = address,
-            onValueChange = { address = it },
-            label = { Text("Hub IP") },
-            modifier = Modifier.weight(1f),
-        )
-        Button(onClick = { hubClient.connect(address) }) { Text("Connect") }
+    var inputError by remember { mutableStateOf<String?>(null) }
+    OutlinedTextField(
+        value = address,
+        onValueChange = { address = it },
+        label = { Text("Hub IP (shown on the laptop)") },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = {
+            inputError = hubClient.connect(address).exceptionOrNull()?.message
+        }) { Text("Connect") }
         OutlinedButton(onClick = hubClient::disconnect) { Text("Stop") }
     }
-    Text("Hub link: $state", style = MaterialTheme.typography.bodySmall)
+    Text("Hub link: ${inputError ?: state}", style = MaterialTheme.typography.bodySmall)
 }
 
 private const val SHORT_ID = 8
