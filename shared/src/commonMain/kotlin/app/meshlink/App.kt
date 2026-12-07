@@ -32,9 +32,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.navigationevent.NavigationEventInfo
-import androidx.navigationevent.compose.NavigationBackHandler
-import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -47,16 +44,23 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import app.meshlink.engine.EngineConfig
 import app.meshlink.engine.EngineStats
+import app.meshlink.engine.OutgoingFile
 import app.meshlink.model.Identity
 import app.meshlink.platform.DeviceSetup
+import app.meshlink.platform.FileAccess
+import app.meshlink.platform.PickResult
 import app.meshlink.platform.PlatformCapabilities
 import app.meshlink.platform.SetupStatus
 import app.meshlink.runtime.MeshNode
 import app.meshlink.runtime.MeshRuntime
 import app.meshlink.transport.HubConnectionState
 import app.meshlink.transport.HubServerState
+import app.meshlink.ui.components.AttachmentActions
 import app.meshlink.ui.components.MeshIcons
 import app.meshlink.ui.components.MeshWordmark
 import app.meshlink.ui.screens.AlertDetailScreen
@@ -95,12 +99,14 @@ private val WideLayoutMinWidth = 840.dp
  * network screens (plus hub and simulator on desktop).
  *
  * @param setup permission prompts, radio settings and relaying control for this platform.
+ * @param files file dialogs for attaching and saving files.
  */
 @Composable
 fun App(
     runtime: MeshRuntime,
     capabilities: PlatformCapabilities,
     setup: DeviceSetup,
+    files: FileAccess,
 ) {
     MeshTheme {
         Box(
@@ -150,7 +156,7 @@ fun App(
                         setup.startRelaying()
                     },
                 )
-                else -> MainShell(runtime, currentIdentity, capabilities, setup, status)
+                else -> MainShell(runtime, currentIdentity, capabilities, setup, files, status)
             }
         }
     }
@@ -169,6 +175,7 @@ private fun MainShell(
     identity: Identity,
     capabilities: PlatformCapabilities,
     setup: DeviceSetup,
+    files: FileAccess,
     status: SetupStatus,
 ) {
     val node by runtime.node.collectAsState()
@@ -198,6 +205,7 @@ private fun MainShell(
                 identity = identity,
                 capabilities = capabilities,
                 setup = setup,
+                files = files,
                 status = status,
                 showBrand = !wide,
                 onTab = { tab = it },
@@ -231,6 +239,7 @@ private fun ScreenContent(
     identity: Identity,
     capabilities: PlatformCapabilities,
     setup: DeviceSetup,
+    files: FileAccess,
     status: SetupStatus,
     showBrand: Boolean,
     onTab: (Tab) -> Unit,
@@ -244,6 +253,32 @@ private fun ScreenContent(
     val stats = engine?.stats?.collectAsState()?.value ?: EngineStats()
     val config = EngineConfig()
     val relaying = node != null
+    val fileProgress = engine?.files?.collectAsState()?.value.orEmpty()
+    val attachments = AttachmentActions(
+        progress = fileProgress,
+        load = { fileId -> engine?.fileBytes(fileId) },
+        save = { attachment ->
+            scope.launch {
+                val bytes = engine?.fileBytes(attachment.fileId) ?: return@launch
+                files.save(attachment.name, attachment.mimeType, bytes)
+            }
+        },
+    )
+    // The file being attached belongs to the screen it was picked on.
+    var pendingFile by remember(overlay) { mutableStateOf<OutgoingFile?>(null) }
+    var fileError by remember(overlay) { mutableStateOf<String?>(null) }
+    val attach: () -> Unit = {
+        scope.launch {
+            when (val result = files.pick(config.maxAttachmentBytes)) {
+                is PickResult.Picked -> {
+                    pendingFile = result.file
+                    fileError = null
+                }
+                is PickResult.Failed -> fileError = result.reason
+                PickResult.Cancelled -> Unit
+            }
+        }
+    }
 
     when (overlay) {
         Overlay.NewAlert -> {
@@ -253,12 +288,15 @@ private fun ScreenContent(
                 hopLimit = config.defaultTtl,
                 maxLength = config.maxBodyLength,
                 canSend = engine != null,
-                error = error,
+                error = error ?: fileError,
+                attachment = pendingFile,
+                onAttach = attach,
+                onRemoveAttachment = { pendingFile = null },
                 onClose = { onOverlay(null) },
                 onSend = { category, body ->
                     val target = engine ?: return@ComposeAlertScreen
                     scope.launch {
-                        target.sendAlert(category, body)
+                        target.sendAlert(category, body, pendingFile)
                             .onSuccess { onOverlay(null) }
                             .onFailure { error = it.message }
                     }
@@ -276,6 +314,7 @@ private fun ScreenContent(
                     handedTo = deliveries[message.id] ?: 0,
                     hopLimit = config.defaultTtl,
                     onBack = { onOverlay(null) },
+                    attachments = attachments,
                 )
                 return
             }
@@ -296,8 +335,17 @@ private fun ScreenContent(
                 onBack = { onOverlay(null) },
                 onSend = { text ->
                     val target = engine ?: return@DirectScreen
-                    scope.launch { target.sendDirect(contact.nodeId, text) }
+                    val file = pendingFile
+                    pendingFile = null
+                    scope.launch {
+                        target.sendDirect(contact.nodeId, text, file).onFailure { fileError = it.message }
+                    }
                 },
+                attachments = attachments,
+                attachment = pendingFile,
+                error = fileError,
+                onAttach = attach,
+                onRemoveAttachment = { pendingFile = null },
             )
             return
         }
@@ -313,6 +361,7 @@ private fun ScreenContent(
             onOpenNetwork = { onTab(Tab.Network) },
             onNewAlert = { onOverlay(Overlay.NewAlert) },
             onOpenAlert = { onOverlay(Overlay.Alert(it.id)) },
+            attachments = attachments,
         )
         Tab.Messages -> MessagesScreen(
             contacts = contactsOf(messages, identity.nodeId, knownNodes, peers),

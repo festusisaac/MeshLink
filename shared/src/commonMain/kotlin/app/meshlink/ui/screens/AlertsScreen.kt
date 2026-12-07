@@ -31,15 +31,17 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import app.meshlink.model.AlertCategory
 import app.meshlink.model.MeshMessage
 import app.meshlink.model.MessageType
 import app.meshlink.platform.SetupStatus
+import app.meshlink.ui.components.AttachmentActions
+import app.meshlink.ui.components.AttachmentView
 import app.meshlink.ui.components.CategoryBadge
 import app.meshlink.ui.components.MeshButton
 import app.meshlink.ui.components.MeshIcons
@@ -68,6 +70,7 @@ fun AlertsScreen(
     onOpenNetwork: () -> Unit,
     onNewAlert: () -> Unit,
     onOpenAlert: (MeshMessage) -> Unit,
+    attachments: AttachmentActions = AttachmentActions.None,
 ) {
     var filterName by rememberSaveable { mutableStateOf<String?>(null) }
     val filter = filterName?.let { name -> AlertCategory.entries.firstOrNull { it.name == name } }
@@ -115,7 +118,7 @@ fun AlertsScreen(
                 item { EmptyAlerts(filtered = filter != null) }
             }
             items(alerts, key = { it.id }) { message ->
-                AlertCard(message, myNodeId, now, onClick = { onOpenAlert(message) }, Modifier.padding(horizontal = 16.dp))
+                AlertCard(message, myNodeId, now, attachments, onClick = { onOpenAlert(message) }, Modifier.padding(horizontal = 16.dp))
             }
         }
 
@@ -201,6 +204,7 @@ private fun AlertCard(
     message: MeshMessage,
     myNodeId: String,
     now: Long,
+    attachments: AttachmentActions,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -221,7 +225,8 @@ private fun AlertCard(
             message.category?.let { CategoryBadge(it) }
             Text(relativeTime(message.createdAt, now), style = MeshTheme.type.caption12.copy(color = MeshColors.Muted))
         }
-        Text(message.body, style = MeshTheme.type.body15)
+        if (message.attachment?.name != message.body) Text(message.body, style = MeshTheme.type.body15)
+        message.attachment?.let { AttachmentView(it, attachments) }
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

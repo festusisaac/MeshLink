@@ -33,6 +33,7 @@ enum class AlertCategory {
  * @property createdAt epoch milliseconds on the sender's clock.
  * @property ttl hops this copy may still travel.
  * @property path display names of the sender and every relay, in order. Excludes the receiver.
+ * @property attachment optional small file; its bytes travel separately in chunks.
  */
 @Serializable
 data class MeshMessage(
@@ -46,4 +47,5 @@ data class MeshMessage(
     val createdAt: Long,
     val ttl: Int,
     val path: List<String> = emptyList(),
+    val attachment: Attachment? = null,
 )

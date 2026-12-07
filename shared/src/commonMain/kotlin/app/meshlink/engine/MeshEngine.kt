@@ -1,6 +1,7 @@
 package app.meshlink.engine
 
 import app.meshlink.model.AlertCategory
+import app.meshlink.model.Attachment
 import app.meshlink.model.Identity
 import app.meshlink.model.MeshMessage
 import app.meshlink.model.MessageType
@@ -9,6 +10,7 @@ import app.meshlink.protocol.FrameCodec
 import app.meshlink.protocol.WireFrame
 import app.meshlink.transport.Transport
 import app.meshlink.transport.TransportEvent
+import app.meshlink.util.Sha256
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -25,6 +27,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.io.encoding.Base64
 
 /** One line of the engine's activity log. */
 data class LogEntry(val timeMs: Long, val text: String)
@@ -40,6 +43,8 @@ data class LogEntry(val timeMs: Long, val text: String)
  * - A direct message addressed to this node is not forwarded.
  * - When a peer connects, both sides exchange inventories and request what they lack, so a
  *   message travels with whoever carries it (store-and-forward).
+ * - A message may carry an [Attachment]. Its bytes are pulled in chunks from peers by
+ *   [FileTransfers], checked against the file's SHA-256 and dropped with the message.
  *
  * All mutable state is guarded by a [Mutex]. Frames are sent outside the lock.
  *
@@ -69,6 +74,7 @@ class MeshEngine(
     private val nodeNames = LinkedHashMap<String, String>()
     private val relayedIds = SeenIds(config.seenIdsCapacity)
     private val deliveryCounts = LinkedHashMap<String, Int>()
+    private val transfers = FileTransfers(config)
     private var runningJob: Job? = null
 
     private val mutableMessages = MutableStateFlow<List<MeshMessage>>(emptyList())
@@ -78,6 +84,7 @@ class MeshEngine(
     private val mutableStoreRevision = MutableStateFlow(0L)
     private val mutableStats = MutableStateFlow(EngineStats())
     private val mutableDeliveries = MutableStateFlow<Map<String, Int>>(emptyMap())
+    private val mutableFiles = MutableStateFlow<Map<String, FileProgress>>(emptyMap())
 
     /** This node's ID. */
     val nodeId: String get() = identity.nodeId
@@ -115,12 +122,19 @@ class MeshEngine(
      */
     val deliveries: StateFlow<Map<String, Int>> = mutableDeliveries.asStateFlow()
 
+    /** Attachments this node holds or is fetching, by file ID. */
+    val files: StateFlow<Map<String, FileProgress>> = mutableFiles.asStateFlow()
+
+    /** The bytes of a complete attachment, or `null` while it is missing or still arriving. */
+    suspend fun fileBytes(fileId: String): ByteArray? = mutex.withLock { transfers.bytes(fileId) }
+
     /** Starts every transport and the periodic cleanup. Calling it again while running is a no-op. */
     fun start() {
         if (runningJob?.isActive == true) return
         runningJob = scope.launch {
             transports.forEach { transport -> launch { runTransport(transport) } }
             launch { runCleanupLoop() }
+            launch { runTransferLoop() }
         }
         log("Node ${identity.name} started")
     }
@@ -144,24 +158,46 @@ class MeshEngine(
         }
     }
 
-    /** Broadcasts an alert to the whole mesh. Fails if [body] is blank or too long. */
-    suspend fun sendAlert(category: AlertCategory, body: String): Result<MeshMessage> =
-        send(type = MessageType.ALERT, category = category, recipientId = null, body = body)
+    /**
+     * Broadcasts an alert to the whole mesh, optionally with a [file]. Fails if [body] is too long,
+     * if both [body] and [file] are missing, or if [file] is empty or too large.
+     */
+    suspend fun sendAlert(
+        category: AlertCategory,
+        body: String,
+        file: OutgoingFile? = null,
+    ): Result<MeshMessage> =
+        send(type = MessageType.ALERT, category = category, recipientId = null, body = body, file = file)
 
-    /** Sends a direct message to [recipientId]. Fails if [body] is blank or too long. */
-    suspend fun sendDirect(recipientId: String, body: String): Result<MeshMessage> =
-        send(type = MessageType.DIRECT, category = null, recipientId = recipientId, body = body)
+    /** Sends a direct message to [recipientId], optionally with a [file]. Same rules as [sendAlert]. */
+    suspend fun sendDirect(
+        recipientId: String,
+        body: String,
+        file: OutgoingFile? = null,
+    ): Result<MeshMessage> =
+        send(type = MessageType.DIRECT, category = null, recipientId = recipientId, body = body, file = file)
 
-    /** Loads previously persisted messages. Call before [start]. Expired messages are skipped. */
-    suspend fun restore(saved: List<MeshMessage>) {
+    /**
+     * Loads previously persisted messages and the attachment bytes saved with them. Call before
+     * [start]. Expired messages are skipped; attachments missing from [savedFiles] are fetched
+     * again from peers.
+     */
+    suspend fun restore(saved: List<MeshMessage>, savedFiles: Map<String, ByteArray> = emptyMap()) {
         mutex.withLock {
             val now = clock()
             saved.filterNot { isExpired(it, now) }.forEach { message ->
                 seen.add(message.id)
                 store.add(message)
                 rememberNode(message.senderId, message.senderName)
+                message.attachment?.let { attachment ->
+                    val bytes = savedFiles[attachment.fileId]
+                    if (bytes == null || !transfers.addComplete(attachment, bytes)) {
+                        transfers.want(attachment, sourceKey = null)
+                    }
+                }
             }
             publishMessages()
+            publishFiles()
         }
     }
 
@@ -173,8 +209,19 @@ class MeshEngine(
         category: AlertCategory?,
         recipientId: String?,
         body: String,
+        file: OutgoingFile?,
     ): Result<MeshMessage> {
-        val text = body.trim()
+        if (file != null && file.bytes.isEmpty()) {
+            return Result.failure(IllegalArgumentException("The file is empty"))
+        }
+        if (file != null && file.bytes.size > config.maxAttachmentBytes) {
+            return Result.failure(
+                IllegalArgumentException("Files can be up to ${config.maxAttachmentBytes / 1024} KB"),
+            )
+        }
+        val attachment = file?.let(::describeFile)
+        // Old versions of the app show only the text, so a file without a caption is named in it.
+        val text = body.trim().ifEmpty { attachment?.name.orEmpty() }
         if (text.isEmpty()) {
             return Result.failure(IllegalArgumentException("Message is empty"))
         }
@@ -184,6 +231,9 @@ class MeshEngine(
             )
         }
         val (message, outgoing) = mutex.withLock {
+            if (attachment != null && !transfers.addComplete(attachment, file.bytes)) {
+                return Result.failure(IllegalStateException("No room for more files on this device"))
+            }
             val message = MeshMessage(
                 id = newId(),
                 type = type,
@@ -195,12 +245,14 @@ class MeshEngine(
                 createdAt = clock(),
                 ttl = config.defaultTtl,
                 path = listOf(identity.name),
+                attachment = attachment,
             )
             seen.add(message.id)
             store.add(message)
             val frames = framesToAllPeers(WireFrame.Messages(listOf(message)), exceptKey = null)
             deliveryCounts[message.id] = frames.size
             publishMessages()
+            publishFiles()
             message to frames
         }
         log("Sent ${describe(message)} to ${outgoing.size} peer(s)")
@@ -236,6 +288,15 @@ class MeshEngine(
         }
     }
 
+    /** Retries chunk requests that timed out while downloads are in progress. */
+    private suspend fun runTransferLoop() {
+        while (currentCoroutineContext().isActive) {
+            delay(config.transferTickMs)
+            val outgoing = mutex.withLock { if (transfers.hasDownloads) chunkRequests() else emptyList() }
+            deliver(outgoing)
+        }
+    }
+
     private suspend fun handleEvent(transport: Transport, event: TransportEvent) {
         val outgoing = mutex.withLock {
             when (event) {
@@ -268,19 +329,19 @@ class MeshEngine(
         return listOf(
             Outgoing(transport, event.peerId, WireFrame.Hello(identity.nodeId, identity.name)),
             Outgoing(transport, event.peerId, inventory),
-        )
+        ) + chunkRequests()
     }
 
     private fun onPeerDisconnected(
         transport: Transport,
         event: TransportEvent.PeerDisconnected,
     ): List<Outgoing> {
-        val removed = connections.remove(keyOf(transport, event.peerId))
-        if (removed != null) {
-            publishPeers()
-            log("Disconnected from ${removed.peer.name}")
-        }
-        return emptyList()
+        val key = keyOf(transport, event.peerId)
+        val removed = connections.remove(key) ?: return emptyList()
+        publishPeers()
+        log("Disconnected from ${removed.peer.name}")
+        transfers.onPeerGone(key)
+        return chunkRequests()
     }
 
     private fun onBytesReceived(
@@ -298,6 +359,8 @@ class MeshEngine(
             is WireFrame.Messages -> frame.messages.flatMap { message ->
                 acceptMessage(message, fromKey = keyOf(transport, event.peerId))
             }
+            is WireFrame.ChunkRequest -> onChunkRequest(transport, event.peerId, frame)
+            is WireFrame.Chunk -> onChunk(frame)
         }
     }
 
@@ -337,6 +400,37 @@ class MeshEngine(
         return listOf(Outgoing(transport, peerId, WireFrame.Messages(messages)))
     }
 
+    /**
+     * Answers with the requested chunks this node has; ones still on their way here are passed
+     * on when they arrive. At most two windows per request.
+     */
+    private fun onChunkRequest(
+        transport: Transport,
+        peerId: String,
+        request: WireFrame.ChunkRequest,
+    ): List<Outgoing> = transfers
+        .serve(request.fileId, request.indexes, peerKey = keyOf(transport, peerId))
+        .map { (index, bytes) ->
+            Outgoing(transport, peerId, WireFrame.Chunk(request.fileId, index, Base64.encode(bytes)))
+        }
+
+    /** Stores one incoming chunk, passes it to peers waiting for it and asks for more. */
+    private fun onChunk(chunk: WireFrame.Chunk): List<Outgoing> {
+        val bytes = runCatching { Base64.decode(chunk.data) }.getOrNull() ?: return emptyList()
+        when (val outcome = transfers.onChunk(chunk.fileId, chunk.index, bytes)) {
+            ChunkOutcome.Ignored -> return emptyList()
+            ChunkOutcome.Stored -> Unit
+            is ChunkOutcome.Completed -> log("Received file ${outcome.attachment.name}")
+            is ChunkOutcome.Corrupt -> log("File ${outcome.attachment.name} failed its check; fetching it again")
+        }
+        publishFiles()
+        // Receivers check the whole file against its hash, so passing a chunk on early is safe.
+        val passOn = transfers.takeWaiting(chunk.fileId, chunk.index).mapNotNull { key ->
+            connections[key]?.let { Outgoing(it.transport, it.peer.peerId, chunk) }
+        }
+        return passOn + chunkRequests()
+    }
+
     /** Applies the receive rules to one incoming message; returns the frames to forward. */
     private fun acceptMessage(message: MeshMessage, fromKey: String): List<Outgoing> {
         if (message.id in seen) return emptyList()
@@ -353,12 +447,35 @@ class MeshEngine(
         rememberNode(message.senderId, message.senderName)
         publishMessages()
         log("Received ${describe(message)} via ${message.path.joinToString(" → ")}")
+        val fetch = message.attachment
+            ?.takeIf { message.id in store && transfers.want(it, sourceKey = fromKey) }
+            ?.let {
+                publishFiles()
+                chunkRequests()
+            }
+            .orEmpty()
 
-        val forward = outboundCopy(message) ?: return emptyList()
+        val forward = outboundCopy(message) ?: return fetch
         val frames = framesToAllPeers(WireFrame.Messages(listOf(forward)), exceptKey = fromKey)
         if (frames.isNotEmpty() && relayedIds.add(message.id)) publishStats()
-        return frames
+        return frames + fetch
     }
+
+    /** Chunk requests the active downloads should send now. */
+    private fun chunkRequests(): List<Outgoing> =
+        transfers.nextRequests(clock(), connections.keys.toList()).mapNotNull { (key, frame) ->
+            connections[key]?.let { Outgoing(it.transport, it.peer.peerId, frame) }
+        }
+
+    /** The [Attachment] describing [file], with a safe name and its SHA-256 as ID. */
+    private fun describeFile(file: OutgoingFile): Attachment = Attachment(
+        fileId = Sha256.hex(file.bytes),
+        name = file.name.substringAfterLast('/').substringAfterLast('\\').trim()
+            .take(Attachment.MAX_NAME_LENGTH)
+            .ifEmpty { "file" },
+        mimeType = file.mimeType.take(MAX_MIME_LENGTH).ifBlank { DEFAULT_MIME_TYPE },
+        size = file.bytes.size,
+    )
 
     /** Counts one hand-off of a stored message to a peer: a delivery if ours, a relay if not. */
     private fun recordHandOff(message: MeshMessage) {
@@ -423,8 +540,17 @@ class MeshEngine(
         return typeFieldsValid &&
             message.ttl > 0 &&
             message.body.isNotBlank() &&
-            message.body.length <= config.maxBodyLength
+            message.body.length <= config.maxBodyLength &&
+            message.attachment.let { it == null || isValidAttachment(it) }
     }
+
+    private fun isValidAttachment(attachment: Attachment): Boolean =
+        FILE_ID.matches(attachment.fileId) &&
+            attachment.size in 1..config.maxAttachmentBytes &&
+            attachment.name.isNotBlank() &&
+            attachment.name.length <= Attachment.MAX_NAME_LENGTH &&
+            attachment.name.none { it == '/' || it == '\\' } &&
+            attachment.mimeType.length <= MAX_MIME_LENGTH
 
     private fun isVisibleHere(message: MeshMessage): Boolean =
         message.recipientId == null ||
@@ -446,7 +572,13 @@ class MeshEngine(
         val storedIds = all.mapTo(HashSet()) { it.id }
         deliveryCounts.keys.retainAll(storedIds)
         mutableDeliveries.value = deliveryCounts.toMap()
+        val referencedFiles = all.mapNotNullTo(HashSet()) { it.attachment?.fileId }
+        if (transfers.retainOnly(referencedFiles).isNotEmpty()) publishFiles()
         publishStats()
+    }
+
+    private fun publishFiles() {
+        mutableFiles.value = transfers.progress()
     }
 
     private fun publishStats() {
@@ -464,6 +596,12 @@ class MeshEngine(
     }
 
     private fun keyOf(transport: Transport, peerId: String): String = "${transport.name}:$peerId"
+
+    private companion object {
+        val FILE_ID = Regex("[0-9a-f]{64}")
+        const val MAX_MIME_LENGTH = 100
+        const val DEFAULT_MIME_TYPE = "application/octet-stream"
+    }
 
     private fun describe(message: MeshMessage): String = when (message.type) {
         MessageType.ALERT -> "${message.category} alert from ${message.senderName}"

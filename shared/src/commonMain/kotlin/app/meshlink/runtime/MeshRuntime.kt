@@ -1,5 +1,6 @@
 package app.meshlink.runtime
 
+import app.meshlink.data.FileArchive
 import app.meshlink.data.IdentityRepository
 import app.meshlink.data.KeyValueStorage
 import app.meshlink.data.MessageArchive
@@ -44,6 +45,7 @@ class MeshRuntime(
 
     private val identityRepository = IdentityRepository(storage, newId)
     private val archive = MessageArchive(storage)
+    private val fileArchive = FileArchive(storage)
     private val mutex = Mutex()
 
     private val mutableIdentity = MutableStateFlow<Identity?>(null)
@@ -115,6 +117,7 @@ class MeshRuntime(
             engine = engine,
             transports = transports,
             archive = archive,
+            fileArchive = fileArchive,
             scope = scope,
             ioDispatcher = ioDispatcher,
             autosaveIntervalMs = autosaveIntervalMs,

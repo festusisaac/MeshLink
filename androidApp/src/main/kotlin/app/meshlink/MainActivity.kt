@@ -11,17 +11,20 @@ class MainActivity : ComponentActivity() {
     private val meshApplication: MeshLinkApplication get() = application as MeshLinkApplication
 
     private lateinit var setup: AndroidDeviceSetup
+    private lateinit var files: AndroidFileAccess
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         setup = AndroidDeviceSetup(this)
+        files = AndroidFileAccess(this)
 
         setContent {
             App(
                 runtime = meshApplication.runtime,
                 capabilities = PlatformCapabilities.Android,
                 setup = setup,
+                files = files,
             )
         }
         setup.startIfReady()

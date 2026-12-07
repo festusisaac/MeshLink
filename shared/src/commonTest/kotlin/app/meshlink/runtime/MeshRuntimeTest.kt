@@ -25,6 +25,10 @@ private class MemoryStorage : KeyValueStorage {
     override fun write(name: String, content: String) {
         files[name] = content
     }
+
+    override fun delete(name: String) {
+        files.remove(name)
+    }
 }
 
 class MeshRuntimeTest {

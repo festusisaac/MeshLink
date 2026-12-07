@@ -41,6 +41,12 @@ object MeshIcons {
     val Bluetooth = icon("bluetooth", "M7 7l10 10-5 4V3l5 4L7 17")
     val Location = icon("location", "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z", circle(12f, 10f, 2.5f))
     val Monitor = icon("monitor", roundedRect(3f, 4f, 18f, 12f, 2f), "M8 20h8M12 16v4")
+    val Paperclip = icon(
+        "paperclip",
+        "M20 11.5l-7.8 7.8a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8",
+    )
+    val File = icon("file", "M6 3h8l5 5v13H6V3z", "M14 3v5h5")
+    val Download = icon("download", "M12 4v11M7 10l5 5 5-5M5 20h14")
 
     /** The icon shown with each alert category. */
     fun forCategory(category: AlertCategory): ImageVector = when (category) {

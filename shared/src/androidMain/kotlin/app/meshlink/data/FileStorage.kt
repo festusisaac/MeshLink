@@ -15,4 +15,8 @@ class FileStorage(private val directory: File) : KeyValueStorage {
         temp.writeText(content)
         check(temp.renameTo(File(directory, name))) { "Could not save $name" }
     }
+
+    override fun delete(name: String) {
+        File(directory, name).delete()
+    }
 }

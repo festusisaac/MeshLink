@@ -3,9 +3,6 @@ package app.meshlink.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,17 +30,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import app.meshlink.engine.OutgoingFile
 import app.meshlink.model.MeshMessage
 import app.meshlink.model.MessageType
+import app.meshlink.ui.components.AttachmentActions
+import app.meshlink.ui.components.AttachmentView
 import app.meshlink.ui.components.Avatar
 import app.meshlink.ui.components.IconTapTarget
 import app.meshlink.ui.components.InfoNote
 import app.meshlink.ui.components.MeshIcons
 import app.meshlink.ui.components.MeshTextField
+import app.meshlink.ui.components.PendingAttachment
 import app.meshlink.ui.dayLabel
 import app.meshlink.ui.hops
 import app.meshlink.ui.phones
@@ -60,6 +64,8 @@ import app.meshlink.util.localDayNumber
  *
  * @param deliveries for messages this phone sent: how many phones each was handed to.
  * @param canSend `false` while relaying is off.
+ * @param attachment the file chosen to go with the next message, if any.
+ * @param error why picking or sending a file failed, if it did.
  */
 @Composable
 fun DirectScreen(
@@ -70,6 +76,11 @@ fun DirectScreen(
     canSend: Boolean,
     onBack: () -> Unit,
     onSend: (String) -> Unit,
+    attachments: AttachmentActions = AttachmentActions.None,
+    attachment: OutgoingFile? = null,
+    error: String? = null,
+    onAttach: () -> Unit = {},
+    onRemoveAttachment: () -> Unit = {},
 ) {
     val now = rememberNow()
     val thread = messages
@@ -111,9 +122,9 @@ fun DirectScreen(
                 }
                 item(key = message.id) {
                     if (message.senderId == myNodeId) {
-                        OutgoingBubble(message, deliveries[message.id] ?: 0)
+                        OutgoingBubble(message, deliveries[message.id] ?: 0, attachments)
                     } else {
-                        IncomingBubble(message)
+                        IncomingBubble(message, attachments)
                     }
                 }
             }
@@ -124,7 +135,14 @@ fun DirectScreen(
             showIcon = false,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
         )
-        ReplyBar(contact.name, canSend, onSend)
+        error?.let {
+            Text(
+                it,
+                style = MeshTheme.type.body13.copy(color = MeshColors.Danger),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            )
+        }
+        ReplyBar(contact.name, canSend, attachment, onAttach, onRemoveAttachment, onSend)
     }
 }
 
@@ -172,11 +190,12 @@ private fun DayChip(text: String) {
 }
 
 @Composable
-private fun IncomingBubble(message: MeshMessage) {
+private fun IncomingBubble(message: MeshMessage, attachments: AttachmentActions) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
         Column(Modifier.widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             val shape = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
-            Text(
+            message.attachment?.let { AttachmentView(it, attachments, background = MeshColors.Surface) }
+            if (message.attachment?.name != message.body) Text(
                 message.body,
                 style = MeshTheme.type.body15,
                 modifier = Modifier
@@ -195,14 +214,15 @@ private fun IncomingBubble(message: MeshMessage) {
 }
 
 @Composable
-private fun OutgoingBubble(message: MeshMessage, handedTo: Int) {
+private fun OutgoingBubble(message: MeshMessage, handedTo: Int, attachments: AttachmentActions) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Column(
             Modifier.widthIn(max = 300.dp),
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
+            message.attachment?.let { AttachmentView(it, attachments, background = MeshColors.PrimarySoft) }
+            if (message.attachment?.name != message.body) Text(
                 message.body,
                 style = MeshTheme.type.body15.copy(color = MeshColors.Surface),
                 modifier = Modifier
@@ -230,9 +250,16 @@ private fun OutgoingBubble(message: MeshMessage, handedTo: Int) {
 }
 
 @Composable
-private fun ReplyBar(name: String, canSend: Boolean, onSend: (String) -> Unit) {
+private fun ReplyBar(
+    name: String,
+    canSend: Boolean,
+    attachment: OutgoingFile?,
+    onAttach: () -> Unit,
+    onRemoveAttachment: () -> Unit,
+    onSend: (String) -> Unit,
+) {
     val text = rememberTextFieldState()
-    val ready = canSend && text.text.isNotBlank()
+    val ready = canSend && (text.text.isNotBlank() || attachment != null)
     val send = {
         if (ready) {
             onSend(text.text.toString())
@@ -241,11 +268,15 @@ private fun ReplyBar(name: String, canSend: Boolean, onSend: (String) -> Unit) {
     }
     Column(Modifier.fillMaxWidth().background(MeshColors.Surface)) {
         Box(Modifier.fillMaxWidth().size(1.dp).background(MeshColors.Border))
+        attachment?.let {
+            PendingAttachment(it, onRemoveAttachment, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+        }
         Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxWidth().padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 24.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            IconTapTarget(MeshIcons.Paperclip, "Attach a photo or file", onAttach, tint = MeshColors.InkSoft)
             MeshTextField(
                 state = text,
                 maxLength = MAX_LENGTH,

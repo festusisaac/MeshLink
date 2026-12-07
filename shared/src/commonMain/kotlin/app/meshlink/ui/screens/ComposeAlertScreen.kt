@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -38,11 +38,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import app.meshlink.engine.OutgoingFile
 import app.meshlink.model.AlertCategory
+import app.meshlink.ui.components.ButtonKind
 import app.meshlink.ui.components.IconTapTarget
 import app.meshlink.ui.components.MeshButton
 import app.meshlink.ui.components.MeshIcons
 import app.meshlink.ui.components.MeshTextField
+import app.meshlink.ui.components.PendingAttachment
 import app.meshlink.ui.components.meshCard
 import app.meshlink.ui.phones
 import app.meshlink.ui.theme.MeshColors
@@ -62,7 +65,8 @@ private val PickerOrder = listOf(
  * New alert: pick a category, write the message, send it to everyone in the mesh.
  *
  * @param canSend `false` while relaying is off.
- * @param error why the last send failed, if it did.
+ * @param error why the last send or file pick failed, if it did.
+ * @param attachment the file chosen to go with the alert, if any.
  */
 @Composable
 fun ComposeAlertScreen(
@@ -71,6 +75,9 @@ fun ComposeAlertScreen(
     maxLength: Int,
     canSend: Boolean,
     error: String?,
+    attachment: OutgoingFile?,
+    onAttach: () -> Unit,
+    onRemoveAttachment: () -> Unit,
     onClose: () -> Unit,
     onSend: (AlertCategory, String) -> Unit,
 ) {
@@ -138,6 +145,21 @@ fun ComposeAlertScreen(
                     Text("${body.text.length} / $maxLength", style = MeshTheme.type.body13.copy(color = MeshColors.Muted))
                 }
 
+                if (attachment != null) {
+                    PendingAttachment(attachment, onRemoveAttachment, Modifier.padding(top = 14.dp))
+                } else {
+                    MeshButton(
+                        text = "Attach a photo or file",
+                        icon = MeshIcons.Paperclip,
+                        onClick = onAttach,
+                        kind = ButtonKind.Outlined,
+                        height = 44.dp,
+                        radius = 12.dp,
+                        textStyle = MeshTheme.type.label14,
+                        modifier = Modifier.padding(top = 14.dp).fillMaxWidth(),
+                    )
+                }
+
                 Row(
                     Modifier.padding(top = 20.dp).fillMaxWidth().meshCard(radius = 14.dp).padding(16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -166,7 +188,7 @@ fun ComposeAlertScreen(
                 text = "Send alert",
                 icon = MeshIcons.Send,
                 onClick = { onSend(category, body.text.toString()) },
-                enabled = canSend && body.text.isNotBlank(),
+                enabled = canSend && (body.text.isNotBlank() || attachment != null),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

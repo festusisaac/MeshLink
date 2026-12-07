@@ -35,6 +35,8 @@ import androidx.compose.ui.unit.dp
 import app.meshlink.model.MeshMessage
 import app.meshlink.ui.RouteRole
 import app.meshlink.ui.RouteStop
+import app.meshlink.ui.components.AttachmentActions
+import app.meshlink.ui.components.AttachmentView
 import app.meshlink.ui.components.Avatar
 import app.meshlink.ui.components.CategoryBadge
 import app.meshlink.ui.components.IconTapTarget
@@ -67,6 +69,7 @@ fun AlertDetailScreen(
     handedTo: Int,
     hopLimit: Int,
     onBack: () -> Unit,
+    attachments: AttachmentActions = AttachmentActions.None,
 ) {
     val now = rememberNow()
     val mine = message.senderId == myNodeId
@@ -86,7 +89,7 @@ fun AlertDetailScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                AlertSummary(message, mine, now)
+                AlertSummary(message, mine, now, attachments)
                 SectionLabel(if (mine) "Where it went" else "How it reached you")
                 RouteCard(message, mine, handedTo)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -109,7 +112,7 @@ fun AlertDetailScreen(
 }
 
 @Composable
-private fun AlertSummary(message: MeshMessage, mine: Boolean, now: Long) {
+private fun AlertSummary(message: MeshMessage, mine: Boolean, now: Long, attachments: AttachmentActions) {
     Column(
         Modifier.fillMaxWidth().meshCard().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -125,7 +128,8 @@ private fun AlertSummary(message: MeshMessage, mine: Boolean, now: Long) {
                 style = MeshTheme.type.caption12.copy(color = MeshColors.Muted),
             )
         }
-        Text(message.body, style = MeshTheme.type.body16)
+        if (message.attachment?.name != message.body) Text(message.body, style = MeshTheme.type.body16)
+        message.attachment?.let { AttachmentView(it, attachments) }
         Text(
             buildAnnotatedString {
                 append("From ")

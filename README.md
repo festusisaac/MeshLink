@@ -43,6 +43,8 @@ and hands it on later** when it meets someone, so messages travel with people.
    your location.
 3. Keep the phones within a few metres. After about 10–30 seconds the Alerts header shows **1 nearby · relaying**.
 4. Tap **New alert**, pick a category and send. It appears on the other phone. Tap it there to see the route it took.
+5. Tap **Attach a photo or file** before sending, or the paperclip in a conversation. The file follows the message
+   through the mesh, with a progress bar, then shows a preview (for photos) and a **Save** button.
 
 For a relay, line up three phones so that A and C are out of each other's range and B is in the middle. An alert
 from A reaches C through B, and C's route screen shows **A → B → You**.
@@ -65,8 +67,7 @@ the repository root; on macOS or Linux use `./gradlew` instead of `.\gradlew.bat
 | Shared tests (fast, JVM) | `.\gradlew.bat :shared:jvmTest` |
 | All tests | `.\gradlew.bat allTests` |
 
-Ready-made builds (APK and desktop package) are on the [Releases](../../releases) page.
-<!-- TODO: create a GitHub Release with MeshLink.apk and the desktop package, or remove this line -->
+<!-- If you publish a GitHub Release with the APK and desktop package, link it here. -->
 
 The Android app runs on Android 7.0 (API 24) and newer.
 
@@ -95,7 +96,7 @@ were nowhere near the sender, as long as someone carrying it walks past later.
 dropped by ID. Each relay lowers the message's hop limit (TTL, 10 hops by default) and adds its name to the route, so
 the receiver can see exactly how the message reached them.
 
-**Protocol.** Four JSON frames, split so that no frame goes over 30 kB:
+**Protocol.** Six JSON frames, split so that no frame goes over 30 kB:
 
 | Frame | Purpose |
 |---|---|
@@ -103,9 +104,25 @@ the receiver can see exactly how the message reached them.
 | `Inventory` | IDs of messages I'm carrying |
 | `Request` | IDs I'm missing; please send them |
 | `Messages` | The messages themselves (new ones, or answers to a request) |
+| `ChunkRequest` | Pieces of a file I'm missing |
+| `Chunk` | One 16 KB piece of a file (Base64) |
 
 **Messages.** *Alerts* (Health, Emergency, Market, General) go to everyone. *Direct messages* are addressed to one
 person and relayed by everyone else.
+
+**Files.** A message can carry one photo or file of up to 1 MB. Android shrinks large photos to about 300 KB first so
+they cross Bluetooth in seconds. Only a short description travels with the message: name, type, size and the file's
+SHA-256. The bytes follow in 16 KB chunks that each phone *pulls* from its neighbours:
+
+- **Integrity:** the assembled file must match its SHA-256 (computed in shared Kotlin, no crypto library), or it is
+  thrown away and fetched again. A damaged or altered chunk is never shown.
+- **Never in the way of alerts:** at most 4 chunks per file and 2 files are in flight at a time, so messages keep
+  flowing during a transfer. All files together are capped at 24 MB per device, and a file is deleted with its
+  message.
+- **Through relays and over time:** a relay that's still downloading remembers requests and passes each chunk on as
+  it arrives, so files stream through the mesh. If a peer stops answering for 10 seconds, the request moves to
+  another peer. Files are saved to disk and carried, like messages, to people who come into range later.
+- **Backwards compatible:** older versions ignore the chunk frames and show the file name as text.
 
 **Nearby links.** Every phone advertises and discovers at the same time (`P2P_CLUSTER`). To avoid duplicate
 connections, only the phone with the smaller node ID starts the connection. Links stay on Bluetooth rather than
@@ -139,8 +156,8 @@ are covered by `commonTest` and `jvmTest` (run `.\gradlew.bat allTests`).
 
 MeshLink v1 is built to show that offline relaying works. It does **not** yet protect against a hostile participant:
 
-- **No encryption.** Phones that relay a direct message can read it. The app says so on the Messages screen; don't
-  share passwords or private details.
+- **No encryption.** Phones that relay a direct message can read it, and its file. The app says so on the Messages
+  screen; don't share passwords or private details.
 - **No signatures.** Anyone can send an alert under any name, and a relaying phone could change an alert's text.
 - **The hub has no login.** Anyone on the same Wi-Fi can connect to it, though it only carries mesh traffic.
 - **Range.** Nearby reaches roughly 10–30 m between phones, less through walls.
@@ -156,8 +173,10 @@ MeshLink v1 is built to show that offline relaying works. It does **not** yet pr
 - **End-to-end encryption** for direct messages.
 - Engine hardening: cap incoming hop limits, reject messages dated in the future, and limit each sender's share of
   the store.
-- iOS app, a web build of the simulator, images and voice notes, and an SMS or internet gateway on the hub.
+- Larger files (chunk-level inventories so several peers serve one file), and voice notes.
+- iOS app, a web build of the simulator, and an SMS or internet gateway on the hub.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Bundled fonts and libraries keep their own licenses; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

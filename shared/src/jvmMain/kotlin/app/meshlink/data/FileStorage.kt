@@ -19,4 +19,8 @@ class FileStorage(
         temp.writeText(content)
         Files.move(temp.toPath(), File(directory, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
     }
+
+    override fun delete(name: String) {
+        File(directory, name).delete()
+    }
 }

@@ -7,6 +7,7 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import app.meshlink.data.FileStorage
+import app.meshlink.platform.DesktopFileAccess
 import app.meshlink.platform.PlatformCapabilities
 import app.meshlink.platform.RuntimeDeviceSetup
 import app.meshlink.resources.Res
@@ -42,7 +43,12 @@ fun main() {
             icon = painterResource(Res.drawable.app_icon),
             state = rememberWindowState(placement = WindowPlacement.Maximized, size = DpSize(1280.dp, 820.dp)),
         ) {
-            App(runtime = runtime, capabilities = PlatformCapabilities.Desktop, setup = setup)
+            App(
+                runtime = runtime,
+                capabilities = PlatformCapabilities.Desktop,
+                setup = setup,
+                files = DesktopFileAccess(),
+            )
         }
     }
 }

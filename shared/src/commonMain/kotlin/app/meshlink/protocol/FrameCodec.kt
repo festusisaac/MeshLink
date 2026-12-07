@@ -34,11 +34,11 @@ object FrameCodec {
      * Splits [frame] into frames whose encoded size stays below [maxBytes].
      *
      * List frames are batched greedily, preserving order. A frame with an empty list yields no
-     * frames. [WireFrame.Hello] is returned unchanged. A single item larger than the limit is
-     * sent on its own.
+     * frames. [WireFrame.Hello] and the attachment frames, which are sized to fit, are returned
+     * unchanged. A single item larger than the limit is sent on its own.
      */
     fun split(frame: WireFrame, maxBytes: Int = MAX_FRAME_BYTES): List<WireFrame> = when (frame) {
-        is WireFrame.Hello -> listOf(frame)
+        is WireFrame.Hello, is WireFrame.ChunkRequest, is WireFrame.Chunk -> listOf(frame)
         is WireFrame.Inventory -> splitIds(frame.messageIds, maxBytes, WireFrame::Inventory)
         is WireFrame.Request -> splitIds(frame.messageIds, maxBytes, WireFrame::Request)
         is WireFrame.Messages -> chunkBySize(

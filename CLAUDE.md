@@ -40,6 +40,7 @@ The spec's `composeApp/` paths map to `shared/`. Package root: `app.meshlink`.
 - Nearby discovery needs the system Location switch ON on every Android version (else 8034 `MISSING_PERMISSION_ACCESS_COARSE_LOCATION` despite the grant) and Bluetooth on; `MainActivity` prompts for both. `MeshService` is `connectedDevice|location` so it keeps while-in-use location in the background. `NearbyTransport.start()` retries every 10 s after a failure.
 - UI follows the design canvas (claude.ai artifact "MeshLink UI/UX Screens"). `App.kt` is the shell (onboarding → permissions → tabs; bottom bar under 840 dp, sidebar above); screens in `ui/screens`, tokens in `ui/theme` (`MeshColors`, `MeshTheme.type`), shared pieces in `ui/components` (icons are the design's SVG paths). Fonts (Inter, Space Grotesk, JetBrains Mono, OFL) live in `composeResources/font`; `Res` is `app.meshlink.resources`.
 - Platform hooks for the UI go through `platform/DeviceSetup` (Android: `AndroidDeviceSetup` in androidApp; desktop: `RuntimeDeviceSetup`).
+- Attachments: `MeshMessage.attachment` describes a file (SHA-256 id); bytes travel as `ChunkRequest`/`Chunk` frames pulled by `engine/FileTransfers` (pure, unit-tested; engine mutex guards it). `FileArchive` persists complete files; `platform/FileAccess` is the picker/save contract (`AndroidFileAccess` in androidApp, `DesktopFileAccess` in jvmMain).
 - Ktor gotcha: never call `embeddedServer` inside a `CoroutineScope` lambda (e.g. `withContext {}`); it resolves to the scope extension and the call never returns.
 
 ## Environment notes
