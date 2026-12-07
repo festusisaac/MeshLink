@@ -6,7 +6,7 @@ One Kotlin mesh engine runs on Android phones, on a Windows community hub and in
 doesn't know how bytes move: Bluetooth/Wi-Fi Direct (Google Nearby), a local Wi-Fi hub and the simulator are
 interchangeable transports.
 
-▶ **Demo video:** _link coming soon_ <!-- TODO: paste the YouTube/Drive link before submitting -->
+▶ **Demo video:** [Watch on Google Drive](https://drive.google.com/file/d/1JSvIhS7pdeQd5QuKuRQdW6H6r8vIVE20/view?usp=drive_link)
 
 | Alerts feed | How an alert reached you | Community hub | Mesh simulator |
 |---|---|---|---|
