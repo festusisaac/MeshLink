@@ -7,7 +7,9 @@ import com.google.android.gms.nearby.Nearby
 import com.google.android.gms.nearby.connection.AdvertisingOptions
 import com.google.android.gms.nearby.connection.ConnectionInfo
 import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
+import com.google.android.gms.nearby.connection.ConnectionOptions
 import com.google.android.gms.nearby.connection.ConnectionResolution
+import com.google.android.gms.nearby.connection.ConnectionType
 import com.google.android.gms.nearby.connection.ConnectionsClient
 import com.google.android.gms.nearby.connection.ConnectionsStatusCodes
 import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
@@ -187,7 +189,7 @@ class NearbyTransport(
         val remote = discovered[endpointId] ?: return
         if (identity.nodeId >= remote.nodeId) return
         if (endpointId in connected || !pending.add(endpointId)) return
-        client.requestConnection(endpointName, endpointId, connectionCallback)
+        client.requestConnection(endpointName, endpointId, connectionCallback, CONNECTION_OPTIONS)
             .addOnFailureListener {
                 pending.remove(endpointId)
                 scheduleRetry(endpointId)
@@ -222,7 +224,15 @@ class NearbyTransport(
         const val SERVICE_ID: String = "app.meshlink.mesh"
 
         private val STRATEGY: Strategy = Strategy.P2P_CLUSTER
-        private const val RETRY_DELAY_MS = 5_000L
+        private const val RETRY_DELAY_MS = 2_000L
+
+        /**
+         * Keep the Bluetooth link instead of tearing it down to switch to Wi-Fi: messages are
+         * tiny, and a disruptive upgrade costs seconds and can drop the peer mid-handshake.
+         */
+        private val CONNECTION_OPTIONS: ConnectionOptions = ConnectionOptions.Builder()
+            .setConnectionType(ConnectionType.NON_DISRUPTIVE)
+            .build()
         private const val START_RETRY_MS = 10_000L
         private const val SHORT_ID_LENGTH = 6
     }
