@@ -12,7 +12,9 @@ interchangeable transports.
 |---|---|---|---|
 | ![Alerts](docs/screenshots/desktop-alerts.png) | ![Alert route](docs/screenshots/desktop-alert-route.png) | ![Hub](docs/screenshots/desktop-hub.png) | ![Simulator](docs/screenshots/desktop-simulator.png) |
 
-<!-- TODO: add Android screenshots (alerts, alert route, network, conversation) to docs/screenshots/ and a row here -->
+| Photo shared through the mesh (Android) | Messages (Android) | Network (Android) |
+|---|---|---|
+| ![Photo alert](docs/screenshots/android-photo-alert.jpg) | ![Messages](docs/screenshots/android-messages.jpg) | ![Network](docs/screenshots/android-network.jpg) |
 
 ## Why
 
